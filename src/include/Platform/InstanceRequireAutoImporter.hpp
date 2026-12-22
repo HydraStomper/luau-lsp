@@ -23,6 +23,9 @@ struct RobloxFindImportsVisitor : FindImportsVisitor
     std::optional<size_t> firstServiceDefinitionLine = std::nullopt;
     std::optional<size_t> lastServiceDefinitionLine = std::nullopt;
     std::map<std::string, Luau::AstStatLocal*> serviceLineMap{};
+    // Maps a service name to the local it is already stored in, e.g. `local RS = game:GetService("ReplicatedStorage")`
+    // maps "ReplicatedStorage" to "RS". Used to reuse a service local that has a different name instead of importing it again
+    std::map<std::string, std::string> importedServices{};
     std::vector<FixedVariable> fixedVariables{};
 
     size_t findBestLineForService(const std::string& serviceName, size_t minimumLineNumber) const
@@ -55,7 +58,16 @@ struct RobloxFindImportsVisitor : FindImportsVisitor
             !lastServiceDefinitionLine.has_value() || lastServiceDefinitionLine.value() <= endLine ? endLine : lastServiceDefinitionLine.value();
         serviceLineMap.emplace(std::string(localName->name.value), local);
 
+        if (auto call = expr->as<Luau::AstExprCall>(); call && call->args.size == 1)
+            if (auto serviceName = call->args.data[0]->as<Luau::AstExprConstantString>())
+                importedServices.emplace(std::string(serviceName->value.data, serviceName->value.size), std::string(localName->name.value));
+
         return true;
+    }
+
+    [[nodiscard]] bool hasImportedService(const std::string& serviceName) const
+    {
+        return serviceLineMap.find(serviceName) != serviceLineMap.end() || importedServices.find(serviceName) != importedServices.end();
     }
 
     [[nodiscard]] size_t getMinimumRequireLine() const override

@@ -164,6 +164,16 @@ std::vector<InstanceRequireResult> computeAllInstanceRequires(const InstanceRequ
         else
             requirePath = optimiseAbsoluteRequire(path);
 
+        if (!isRelative)
+        {
+            // If the service is already stored in a local with a different name (e.g. `local RS = game:GetService("ReplicatedStorage")`),
+            // require through that local instead of importing the service again
+            auto service = requirePath.substr(0, requirePath.find('/'));
+            if (!contains(ctx.importsVisitor->serviceLineMap, service))
+                if (auto it = ctx.importsVisitor->importedServices.find(service); it != ctx.importsVisitor->importedServices.end())
+                    requirePath = it->second + requirePath.substr(service.size());
+        }
+
         auto require = convertToScriptPath(requirePath);
 
         size_t lineNumber = computeBestLineForRequire(*ctx.importsVisitor, *ctx.textDocument, require, minimumLineNumber);
@@ -173,7 +183,7 @@ std::vector<InstanceRequireResult> computeAllInstanceRequires(const InstanceRequ
             // Service will be the first part of the path
             // If we haven't imported the service already, then we auto-import it
             auto service = requirePath.substr(0, requirePath.find('/'));
-            if (!contains(ctx.importsVisitor->serviceLineMap, service))
+            if (!ctx.importsVisitor->hasImportedService(service))
             {
                 auto serviceLineNumber = ctx.importsVisitor->findBestLineForService(service, ctx.hotCommentsLineNumber);
                 bool appendNewline = false;

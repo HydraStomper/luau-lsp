@@ -256,8 +256,8 @@ void RobloxPlatform::handleSuggestImports(const TextDocument& textDocument, cons
         auto services = metadata.has_value() ? metadata->SERVICES : std::vector<std::string>{};
         for (auto& service : services)
         {
-            // ASSUMPTION: if the service was defined, it was defined with the exact same name
-            if (contains(importsVisitor.serviceLineMap, service))
+            // Skip services that are already imported, including under a different name (e.g. `local RS = game:GetService("ReplicatedStorage")`)
+            if (importsVisitor.hasImportedService(service))
                 continue;
 
             if ((!config.completion.imports.includedServices.empty() && !contains(config.completion.imports.includedServices, service)) ||

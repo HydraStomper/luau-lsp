@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Auto-imports now reuse a service that is already stored in a local with a different name, such as `local RS = game:GetService("ReplicatedStorage")`. The service is no longer suggested again, and module requires go through the existing local (`require(RS.Folder.Module)`) instead of adding a second `game:GetService` line ([#1450](https://github.com/JohnnyMorganz/luau-lsp/issues/1450))
+
 ## [1.71.0] - 2026-12-13
 
 ### Added

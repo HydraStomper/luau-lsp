@@ -384,6 +384,71 @@ TEST_CASE_FIXTURE(Fixture, "auto_import_reuses_service_if_already_defined")
     CHECK_EQ(imports[0].additionalTextEdits[0].range, lsp::Range{{2, 0}, {2, 0}});
 }
 
+TEST_CASE_FIXTURE(Fixture, "services_already_imported_under_a_different_name_do_not_show_up_in_auto_import")
+{
+    client->globalConfig.completion.imports.enabled = true;
+    auto [source, marker] = sourceWithMarker(R"(
+        local RS = game:GetService("ReplicatedStorage")
+        |
+    )");
+
+    auto uri = newDocument("foo.luau", source);
+
+    lsp::CompletionParams params;
+    params.textDocument = lsp::TextDocumentIdentifier{uri};
+    params.position = marker;
+
+    auto result = workspace.completion(params, nullptr);
+
+    auto serviceImport = getItem(result, "ReplicatedStorage");
+    CHECK_FALSE((serviceImport && serviceImport->detail == "Auto-import"));
+    CHECK(getItem(result, "RS"));
+    CHECK(getItem(result, "ServerScriptService"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "auto_import_requires_through_service_imported_under_a_different_name")
+{
+    client->globalConfig.completion.imports.enabled = true;
+    loadSourcemap(R"(
+    {
+        "name": "Game",
+        "className": "DataModel",
+        "children": [
+            {
+                "name": "ReplicatedStorage",
+                "className": "ReplicatedStorage",
+                "children": [
+                    {
+                        "name": "Folder",
+                        "className": "Folder",
+                        "children": [{ "name": "Module", "className": "ModuleScript" }]
+                    }
+                ]
+            }
+        ]
+    }
+    )");
+
+    auto [source, marker] = sourceWithMarker(R"(
+        local RS = game:GetService("ReplicatedStorage")
+        |
+    )");
+
+    auto uri = newDocument("foo.luau", source);
+
+    lsp::CompletionParams params;
+    params.textDocument = lsp::TextDocumentIdentifier{uri};
+    params.position = marker;
+
+    auto result = workspace.completion(params, nullptr);
+    auto imports = filterAutoImports(result, "Module");
+
+    REQUIRE_EQ(imports.size(), 1);
+    REQUIRE_EQ(imports[0].additionalTextEdits.size(), 1);
+    CHECK_EQ(imports[0].additionalTextEdits[0].newText, "local Module = require(RS.Folder.Module)\n");
+    CHECK_EQ(imports[0].additionalTextEdits[0].range, lsp::Range{{2, 0}, {2, 0}});
+}
+
 TEST_CASE_FIXTURE(Fixture, "auto_import_separates_new_service_and_require_with_line")
 {
     client->globalConfig.completion.imports.enabled = true;
